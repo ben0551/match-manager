@@ -169,7 +169,7 @@ function setAuthMode(mode){
 function openNewTeam(){
  openModal('<h2>Create a team</h2><p class="sub">You will be its manager. Teammates join with the invite code on the roster screen.</p>'+
   '<label class="field"><span>Team name</span><input id="ntName" placeholder="e.g. Under 13 Eagles"></label>'+
-  '<label class="field"><span>Competition</span><input id="ntComp" placeholder="Saturday Mixed"></label>'+
+  '<label class="field"><span>Competition</span><input id="ntComp" placeholder="Mixed"></label>'+
   '<div class="row"><button class="btn" data-act="backdrop">Cancel</button><button class="btn primary" data-act="create-team">Create team</button></div>');
 }
 function openJoin(){
@@ -334,7 +334,7 @@ V.dashboard=()=>{
    <div class="match-card next"><div><div class="pill g">${S.complete?'Complete':'To prepare'}</div><div class="vs" style="margin-top:7px">${esc(t.name)} vs ${esc(t.opponent||'opponent not set')}</div><div class="meta">${esc(t.venue||'venue not set')}${S.match.date?' · '+esc(S.match.date):''}</div></div><button class="btn primary" data-act="goto" data-screen="setup">Prepare</button></div>
    ${S.players.length?'':'<div class="card"><b>Start with your roster.</b><p class="hint">Add the players, then mark who is available this week.</p><button class="btn sm" data-act="goto" data-screen="players">Add players</button></div>'}
   </div>
-  <div class="card"><div class="card-h"><h3>Walk a full Saturday</h3><span class="hint">Click any step</span></div><div class="steps">
+  <div class="card"><div class="card-h"><h3>Walk through the app</h3><span class="hint">Click any step</span></div><div class="steps">
    ${[['setup','Availability & duties'],['planner','Quarter positions'],['live','Live scoring'],['timeline','Event history'],['report','Match report']].map((x,i)=>'<button class="step" data-act="goto" data-screen="'+x[0]+'"><i>0'+(i+1)+'</i>'+x[1]+'</button>').join('')}
   </div></div>
  </div><div class="stack">
