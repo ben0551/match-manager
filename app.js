@@ -33,7 +33,14 @@ const SPORT_SCORING={
  pickleball:{racquet:true,buttons:[{side:'p1',label:'Point'},{side:'p2',label:'Point'},{side:'p1',label:'Game'},{side:'p2',label:'Game'},{side:'p1',label:'Set'},{side:'p2',label:'Set'}]},
  paddle:{racquet:true,buttons:[{side:'p1',label:'Point'},{side:'p2',label:'Point'},{side:'p1',label:'Game'},{side:'p2',label:'Game'},{side:'p1',label:'Set'},{side:'p2',label:'Set'}]}
 };
-function scoringButtons(){const s=S.match.sport||'netball';return SPORT_SCORING[s]?SPORT_SCORING[s].buttons.map(b=>'<button class="+((b.side==='us'?'us':(b.side==='them'?'them':'p'))+ (b.side==='p1'?' us':(b.side==='p2'?' them':' p')))+"' data-act="score" data-side="+'"'+b.side+'"'+' data-kind="'+b.label+'">'+esc(b.label)+' <small>'+esc(b.side)+'</small></button>').join(''):'';}
+function scoringButtons(){
+  const sc=SPORT_SCORING[S.match.sport||'netball'];
+  if(!sc)return '';
+  return sc.buttons.map(function(b){
+    const cls=b.side==='us'?'us':(b.side==='them'?'them':'p');
+    return '<button class="'+cls+'" data-act="score" data-side="'+b.side+'" data-kind="'+b.label+'">'+esc(b.label)+' <small>'+esc(b.side)+'</small></button>';
+  }).join('');
+}
 function addEvent(q,t,kind,title,detail,meta){S.events.push(Object.assign({id:'e'+(++S.eventSeq),q,t,kind,title,detail:''},meta||{}));}
 const defaultScore={us:0,them:0,p1:0,p2:0};
 function scorePoint(kind,side){
@@ -222,7 +229,7 @@ function generateRotation(){
 function askRegenerate(){
  if(!S.rotation){generateRotation();return;}
  const q1=POS.map(p=>p+' '+(pname(S.rotation.Q1[p])||'—')).join(' · ');
- openModal('<h2>Regenerate the position plan?</h2><p class="sub">This replaces the saved plan ('+esc(savedLabel())+') with a fresh rotation. Manual edits will be lost. The team currently runs off the saved plan.</p><div class="card tight" style="background:#fafbf9"><b>Current Q1</b><div class="hint">'+esc(q1)+'</div></div><div class="row"><button class="btn" data-act="backdrop">Keep current plan</button><button class="btn danger" data-act="confirm-generate">Regenerate anyway</button></div>');
+ openModal('<h2>Are you sure?</h2><p class="sub">Generate a new position plan and replace your saved plan (last saved at '+esc(savedLabel())+'). Any manual edits you made will be lost. The team currently runs off the saved plan.</p><div class="card tight" style="background:#fafbf9"><b>Current Q1</b><div class="hint">'+esc(q1)+'</div></div><div class="row"><button class="btn" data-act="backdrop">Cancel</button><button class="btn danger" data-act="confirm-generate-step-2">Yes, regenerate plan</button></div>');
 }
 function benchFor(q){
  if(S.rotation&&S.rotation['bench'+q])return S.rotation['bench'+q];
@@ -515,6 +522,10 @@ document.addEventListener('click',e=>{
  if(a==='avail'||a==='confirm'){const p=player(el.dataset.id);if(p){p.availability=el.dataset.val;save();render();if(el.dataset.val==='maybe')toast(p.name+' flagged as maybe — confirm before the planner.');}return;}
  if(a==='auto-duty'){doAutoDuty();return;}
  if(a==='generate'){askRegenerate();return;}
+ if(a==='confirm-generate-step-2'){
+  openModal('<p>This will replace your saved position plan, plus any manual edits, and then generate a fresh rotation. Continue?</p><div class="row"><button class="btn" data-act="backdrop">Cancel</button><button class="btn danger" data-act="confirm-generate">Yes, generate plan</button></div>');
+  return;
+ }
  if(a==='confirm-generate'){closeModal();generateRotation();return;}
  if(a==='save-match'){const opp=document.getElementById('mOpp').value.trim(),venue=document.getElementById('mVenue').value.trim(),round=parseInt(document.getElementById('mRound').value,10);if(!opp){toast('Opponent is required.');return;}S.match.opponent=opp;S.match.venue=venue||'TBC';if(!isNaN(round)&&round>0)S.match.round=round;save();render();toast('Match details saved — vs '+opp+' at '+S.match.venue+'.');return;}
  if(a==='select-player'){S.selected=S.selected===el.dataset.id?null:el.dataset.id;render();return;}
