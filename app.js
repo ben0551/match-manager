@@ -20,6 +20,37 @@ const REF={
  GD:{areas:'Defensive third · Goal circle',marks:'GS',role:'Contest shots. Take rebounds. Protect the circle.'},
  GK:{areas:'Defensive third · Goal circle',marks:'GS',role:'Contest shots. Take rebounds. Protect the circle.'}
 };
+const SPORTS=['netball','basketball','football','rugby-league','rugby-union','cricket','tennis','pickleball','paddle'];
+const SPORT_LABEL={netball:'Netball',basketball:'Basketball',football:'AFL football',rugby_league:'Rugby league',rugby_union:'Rugby union',cricket:'Cricket',tennis:'Tennis',pickleball:'Pickleball',paddle:'Paddle'};
+const SPORT_SCORING={
+ netball:{racquet:false,buttons:[{side:'us',label:'Goal'},{side:'them',label:'Goal'},{side:'us',label:'Miss'},{side:'them',label:'Miss'}]},
+ basketball:{racquet:false,buttons:[{side:'us',label:'2PT'},{side:'us',label:'3PT'},{side:'us',label:'FT'},{side:'them',label:'2PT'},{side:'them',label:'3PT'},{side:'them',label:'FT'},{side:'us',label:'Miss'},{side:'them',label:'Miss'}]},
+ football:{racquet:false,buttons:[{side:'us',label:'Goal'},{side:'them',label:'Goal'},{side:'us',label:'Behind'},{side:'them',label:'Behind'},{side:'us',label:'Miss'},{side:'them',label:'Miss'}]},
+ 'rugby-league':{racquet:false,buttons:[{side:'us',label:'Try'},{side:'them',label:'Try'},{side:'us',label:'Goal'},{side:'them',label:'Goal'},{side:'us',label:'Field Goal'},{side:'them',label:'Field Goal'},{side:'us',label:'Miss'},{side:'them',label:'Miss'}]},
+ 'rugby-union':{racquet:false,buttons:[{side:'us',label:'Try'},{side:'them',label:'Try'},{side:'us',label:'Conversion'},{side:'them',label:'Conversion'},{side:'us',label:'Penalty'},{side:'them',label:'Penalty'},{side:'us',label:'Drop Goal'},{side:'them',label:'Drop Goal'},{side:'us',label:'Miss'},{side:'them',label:'Miss'}]},
+ cricket:{racquet:false,buttons:[{side:'us',label:'Six'},{side:'them',label:'Six'},{side:'us',label:'Four'},{side:'them',label:'Four'},{side:'us',label:'Single'},{side:'them',label:'Single'},{side:'us',label:'Wicket'},{side:'them',label:'Wicket'},{side:'us',label:'No-Ball'},{side:'them',label:'No-Ball'}]},
+ tennis:{racquet:true,buttons:[{side:'p1',label:'Point'},{side:'p2',label:'Point'},{side:'p1',label:'Game'},{side:'p2',label:'Game'},{side:'p1',label:'Set'},{side:'p2',label:'Set'}]},
+ pickleball:{racquet:true,buttons:[{side:'p1',label:'Point'},{side:'p2',label:'Point'},{side:'p1',label:'Game'},{side:'p2',label:'Game'},{side:'p1',label:'Set'},{side:'p2',label:'Set'}]},
+ paddle:{racquet:true,buttons:[{side:'p1',label:'Point'},{side:'p2',label:'Point'},{side:'p1',label:'Game'},{side:'p2',label:'Game'},{side:'p1',label:'Set'},{side:'p2',label:'Set'}]}
+};
+function scoringButtons(){const s=S.match.sport||'netball';return SPORT_SCORING[s]?SPORT_SCORING[s].buttons.map(b=>'<button class="+((b.side==='us'?'us':(b.side==='them'?'them':'p'))+ (b.side==='p1'?' us':(b.side==='p2'?' them':' p')))+"' data-act="score" data-side="+'"'+b.side+'"'+' data-kind="'+b.label+'">'+esc(b.label)+' <small>'+esc(b.side)+'</small></button>').join(''):'';}
+function addEvent(q,t,kind,title,detail,meta){S.events.push(Object.assign({id:'e'+(++S.eventSeq),q,t,kind,title,detail:''},meta||{}));}
+const defaultScore={us:0,them:0,p1:0,p2:0};
+function scorePoint(kind,side){
+ const s=S.match.sport||'netball';
+ if(s==='netball'){ if(kind==='goal'){S.score.us++;addEvent(S.q,S.clock,'goal',(side==='us'?team().name:'')+ ' Goal',side==='us'?'Goal':'Opponent goal',{team:side});} else {addEvent(S.q,S.clock,'miss',(side==='us'?team().name:'')+' Miss','',{team:side});}}
+ else if(SPORT_SCORING[s]&&SPORT_SCORING[s].racquet){
+   const k=parseInt(kind,10);
+   if(side==='p1'){if(k===1)S.score.p1=(S.score.p1||0)+1;else if(k===2)S.score.game1=(S.score.game1||0)+1;else if(k===3)S.score.set1=(S.score.set1||0)+1;}
+   else {if(k===1)S.score.p2=(S.score.p2||0)+1;else if(k===2)S.score.game2=(S.score.game2||0)+1;else if(k===3)S.score.set2=(S.score.set2||0)+1;}
+   addEvent(S.q,S.clock,k===1?'point':'game',kind==='point'?'Point':'Game',kind==='point'?'Point won':'Game won',{side,pts:1});
+ }else{
+   if(SPORT_SCORING[s])S.score[side]=(S.score[side]||0)+1;
+   addEvent(S.q,S.clock,'goal',(side==='us'?team().name:team().opponent)+' '+kind,{side,pts:1});
+ }
+ save();render();
+}
+
 let toastTimer=null;
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -35,7 +66,7 @@ function blankState(){
  return {
   players:[],duties:{bib:null,scoring:null,fruit:null},dutyHistory:[],autoDuty:false,
   rotation:null,rotationSavedAt:null,rotationEdited:false,filter:'all',
-  match:{opponent:'',venue:'',round:1,date:''},
+  match:{opponent:'',venue:'',round:1,date:'',sport:'netball'},
   duration:10,q:1,clock:0,running:false,quarterStarted:false,
   score:{us:0,them:0},qScores:{},events:[],eventSeq:0,corrections:[],complete:false
  };
@@ -336,6 +367,7 @@ V.setup=()=>{
  <div class="stack"><div class="card"><div class="card-h"><div><h2>Match details</h2><div class="hint">Who you're playing, where, and which round. Feeds the scoreboard and report.</div></div></div>
  <div class="duty-grid"><label class="field" style="margin:0"><span>Opponent</span><input id="mOpp" value="${esc(team().opponent)}"></label><label class="field" style="margin:0"><span>Venue</span><input id="mVenue" value="${esc(team().venue)}"></label><label class="field" style="margin:0"><span>Round</span><input id="mRound" type="number" min="1" value="${team().round}"></label></div>
  <label class="field" style="margin-top:12px;max-width:260px"><span>Quarter length</span><select data-change="duration">${QUARTER_LENGTHS.map(d=>'<option value="'+d+'" '+(S.duration===d?'selected':'')+'>'+d+' minutes</option>').join('')}</select></label>
+  <label class="field" style="margin-top:12px;max-width:260px"><span>Sports</span><select data-change="sport">${SPORTS.map(x=>'<option value="'+x+'" '+(S.match.sport===x?'selected':'')+'>'+SPORT_LABEL[x]+'</option>').join('')}</select></label>
  <div class="row"><button class="btn sm primary" data-act="save-match">Save match details</button></div>
  </div>
  <div class="card"><div class="card-h"><div><h2>Availability</h2><div class="hint">"Are you playing this week?" — Yes / No / Maybe</div></div><div class="stat-row" style="gap:6px"><span class="pill g">${c.yes} playing</span><span class="pill a">${c.maybe} maybe</span><span class="pill r">${c.no} out</span></div></div>
