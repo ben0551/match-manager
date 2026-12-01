@@ -492,8 +492,8 @@ function render(){
  sel.innerHTML=S.teams.map(t=>'<option value="'+t.id+'" '+(S.team===t.id?'selected':'')+'>'+esc(t.name)+'</option>').join('');
  document.getElementById('roleTag').textContent=team().role+' · '+team().comp;
  if(GUEST){
-  document.getElementById('acct').innerHTML='<div class="acct-email">Guest · this browser only</div><button class="btn sm" data-act="logout">Exit guest</button>';
-  document.getElementById('teamSel').disabled=true;
+   document.getElementById('acct').innerHTML='<div class="acct-email">Guest · this browser only</div><button class="btn sm" data-act="create-account">Create a team / account</button><button class="btn sm" data-act="logout">Exit guest</button>';
+   document.getElementById('teamSel').disabled=true;
  }else{
   document.getElementById('acct').innerHTML='<div class="acct-email">'+esc(ME.user.email)+'</div><button class="btn sm" data-act="new-team-open">+ New team</button><button class="btn sm" data-act="join-open">Join team</button><button class="btn sm" data-act="logout">Sign out</button>';
   document.getElementById('teamSel').disabled=false;
@@ -508,6 +508,7 @@ document.addEventListener('click',e=>{
  if(managerOnly.includes(a)&&!isManager()){toast('Managers only — players can view plans and reports.');return;}
  if(a==='auth-mode'){setAuthMode(el.dataset.mode);return;}
  if(a==='auth-submit'){authAction(document.getElementById('authGate').dataset.mode);return;}
+if(a==='create-account'){localStorage.removeItem('nmm_guest');GUEST=false;ME=null;S=null;setAuthMode('signup');showAuth();return;}
  if(a==='guest-start'){startGuest();toast('Guest mode — saved in this browser only.');return;}
  if(a==='logout'){if(GUEST){try{localStorage.removeItem('nmm_guest');}catch(e){}GUEST=false;ME=null;S=null;showAuth();return;}api('/logout','POST',{}).then(()=>{ME=null;S=null;showAuth();}).catch(e=>toast(e.message));return;}
  if(a==='new-team-open'){openNewTeam();return;}
