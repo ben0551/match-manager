@@ -262,7 +262,7 @@ td.name{font-weight:700}
 .acct-email{font-size:11px;color:#9dc3b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acct .btn{background:transparent;border-color:rgba(255,255,255,.22);color:#d7e6de;min-height:34px;font-size:12px;text-align:left}
 .acct .btn:hover{background:rgba(255,255,255,.1)}
-@media(max-width:980px){.acct{display:none}}
+
 
 .auth-or{display:flex;align-items:center;gap:10px;margin:20px 0 12px;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 .auth-or::before,.auth-or::after{content:'';flex:1;height:1px;background:var(--line)}
