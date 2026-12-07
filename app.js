@@ -45,15 +45,15 @@ function addEvent(q,t,kind,title,detail,meta){S.events.push(Object.assign({id:'e
 const defaultScore={us:0,them:0,p1:0,p2:0};
 function scorePoint(kind,side){
  const s=S.match.sport||'netball';
- if(s==='netball'){ if(kind==='goal'){S.score.us++;addEvent(S.q,S.clock,'goal',(side==='us'?team().name:'')+ ' Goal',side==='us'?'Goal':'Opponent goal',{team:side});} else {addEvent(S.q,S.clock,'miss',(side==='us'?team().name:'')+' Miss','',{team:side});}}
+ if(s==='netball'){ if(kind==='goal'){S.score.us++;addEvent(S.q,clockSeconds(),'goal',(side==='us'?team().name:'')+ ' Goal',side==='us'?'Goal':'Opponent goal',{team:side});} else {addEvent(S.q,clockSeconds(),'miss',(side==='us'?team().name:'')+' Miss','',{team:side});}}
  else if(SPORT_SCORING[s]&&SPORT_SCORING[s].racquet){
    const k=parseInt(kind,10);
    if(side==='p1'){if(k===1)S.score.p1=(S.score.p1||0)+1;else if(k===2)S.score.game1=(S.score.game1||0)+1;else if(k===3)S.score.set1=(S.score.set1||0)+1;}
    else {if(k===1)S.score.p2=(S.score.p2||0)+1;else if(k===2)S.score.game2=(S.score.game2||0)+1;else if(k===3)S.score.set2=(S.score.set2||0)+1;}
-   addEvent(S.q,S.clock,k===1?'point':'game',kind==='point'?'Point':'Game',kind==='point'?'Point won':'Game won',{side,pts:1});
+   addEvent(S.q,clockSeconds(),k===1?'point':'game',kind==='point'?'Point':'Game',kind==='point'?'Point won':'Game won',{side,pts:1});
  }else{
    if(SPORT_SCORING[s])S.score[side]=(S.score[side]||0)+1;
-   addEvent(S.q,S.clock,'goal',(side==='us'?team().name:team().opponent)+' '+kind,{side,pts:1});
+   addEvent(S.q,clockSeconds(),'goal',(side==='us'?team().name:team().opponent)+' '+kind,{side,pts:1});
  }
  save();render();
 }
@@ -64,17 +64,30 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;',
 function fmt(sec){const m=Math.floor(sec/60),s=sec%60;return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');}
 function clockNow(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
 function uid(){return Math.random().toString(36).slice(2,9);}
+/* The clock is wall-clock elapsed time, not a count of timer ticks: a throttled,
+   hidden or frozen tab must not lose seconds. S.clock is the value at S.clockAt. */
+function clockSeconds(){return S?Math.round(S.clock+(S.running?Math.max(0,Date.now()-S.clockAt)/1000:0)):0;}
+function prepareClock(){
+  if(!S)return;
+  if(!S.running){S.clockAt=0;return;}
+  if(!S.clockAt)S.clockAt=S.clock>0?Date.now()-S.clock*1000:Date.now();
+  if(Date.now()-S.clockAt>10*60*1000){
+    S.running=false;S.clockAt=0;
+    toast('Match clock was still running when this was saved. Press Resume to continue from '+fmt(S.clock)+'.');
+  }
+}
 
-const API='/api';
+const API='https://training.efen.com.au/match-manager-api';
 let S=null, ME=null, REV=0, saveTimer=null, GUEST=false;
-const STATE_KEYS=['players','duties','dutyHistory','autoDuty','rotation','rotationSavedAt','rotationEdited','filter','match','duration','q','clock','running','quarterStarted','score','qScores','events','eventSeq','corrections','complete'];
+function authToken(){try{return localStorage.getItem('nmm_auth_token')||'';}catch(e){return '';}}
+const STATE_KEYS=['players','duties','dutyHistory','autoDuty','rotation','rotationSavedAt','rotationEdited','filter','match','duration','q','clock','clockAt','running','quarterStarted','score','qScores','events','eventSeq','corrections','complete'];
 
 function blankState(){
  return {
   players:[],duties:{bib:null,scoring:null,fruit:null},dutyHistory:[],autoDuty:false,
   rotation:null,rotationSavedAt:null,rotationEdited:false,filter:'all',
   match:{opponent:'',venue:'',round:1,date:'',sport:'netball'},
-  duration:10,q:1,clock:0,running:false,quarterStarted:false,
+  duration:10,q:1,clock:0,clockAt:0,running:false,quarterStarted:false,
   score:{us:0,them:0},qScores:{},events:[],eventSeq:0,corrections:[],complete:false
  };
 }
@@ -82,6 +95,7 @@ function seed(){return Object.assign({team:null,screen:'dashboard',device:'deskt
 
 async function api(path,method,data){
  const opt={method:method||'GET',headers:{Accept:'application/json'}};
+ const token=authToken();if(token)opt.headers.Authorization='Bearer '+token;
  if(data!==null&&data!==undefined){opt.headers['Content-Type']='application/json';opt.headers['X-Requested-With']='XMLHttpRequest';opt.body=JSON.stringify(data);}
  const res=await fetch(API+path,opt);
  let json={};try{json=await res.json();}catch(e){}
@@ -104,6 +118,7 @@ function startGuest(){
  try{ui=JSON.parse(localStorage.getItem('nmm_ui')||'{}');}catch(e){}
  S=Object.assign(seed(),data,{team:'guest',teams:ME.teams,screen:ui.screen||'dashboard',device:ui.device||'desktop',selected:null});
  if(!S.match||!S.match.opponent)S.match.opponent='Opponent';
+ prepareClock();
  REV=0;showApp();render();
 }
 async function loadTeam(id){
@@ -111,11 +126,14 @@ async function loadTeam(id){
  let ui={};try{ui=JSON.parse(localStorage.getItem('nmm_ui')||'{}');}catch(e){}
  const prevScreen=ui.screen||'dashboard',prevDevice=ui.device||'desktop';
  S=Object.assign(seed(),d.state,{team:id,teams:ME.teams,screen:prevScreen,device:prevDevice,selected:null});
- render();
+   prepareClock();
+   render();
 }
 function statePayload(){const out={};STATE_KEYS.forEach(k=>out[k]=S[k]);return out;}
 function save(){
  if(!S||!ME)return;
+ lastSaveAt=Date.now();
+ if(S.running){S.clock=clockSeconds();S.clockAt=Date.now();}
  try{localStorage.setItem('nmm_ui',JSON.stringify({screen:S.screen,device:S.device}));}catch(e){}
  if(GUEST){try{localStorage.setItem('nmm_guest_state',JSON.stringify(statePayload()));}catch(e){toast('Guest storage unavailable — changes may not persist.');}return;}
  clearTimeout(saveTimer);
@@ -152,10 +170,10 @@ async function authAction(mode){
    ?{email,password,confirm,team_name:document.getElementById('auTeam').value.trim()||'My Team',competition:document.getElementById('auComp').value.trim()}
    :{email,password};
   ME=await api('/'+mode,'POST',payload);
-  try{localStorage.removeItem('nmm_guest');}catch(e){}GUEST=false;
+  try{if(ME.token)localStorage.setItem('nmm_auth_token',ME.token);localStorage.removeItem('nmm_guest');}catch(e){}GUEST=false;
   S=null;showApp();await loadTeam(ME.active_team);
   document.getElementById('auPass').value='';document.getElementById('auConfirm')&&(document.getElementById('auConfirm').value='');
- }catch(e){err.textContent=(e.status===404||e.status===405)?'The API is not available on this static host. Run the backend locally to use accounts.':e.message;}
+ }catch(e){err.textContent=(e instanceof TypeError)?'The account service could not be reached. Please try again shortly.':e.message;}
 }
 
 function setAuthMode(mode){
@@ -257,27 +275,33 @@ function doAutoDuty(){
  save();render();toast('Duties rotated and logged in history.');
 }
 function startQuarter(){
- if(S.quarterStarted)return;
- S.quarterStarted=true;S.running=true;S.clock=0;
- addEvent(S.q,0,'qstart','Quarter '+S.q+' started','');
- save();render();
+  if(S.quarterStarted)return;
+  S.quarterStarted=true;S.running=true;S.clock=0;S.clockAt=Date.now();
+  addEvent(S.q,0,'qstart','Quarter '+S.q+' started','');
+  save();render();setWakeLock(true);
 }
-function pauseQuarter(){S.running=!S.running;save();render();toast(S.running?'Clock running':'Clock paused');}
+function pauseQuarter(){
+  if(S.running){S.clock=clockSeconds();S.clockAt=0;S.running=false;setWakeLock(false);}
+  else if(S.quarterStarted){S.running=true;S.clockAt=Date.now();setWakeLock(true);}
+  lastSaveAt=Date.now();
+  save();render();toast(S.running?'Clock running':'Clock paused');
+}
 function endQuarter(){
- S.running=false;S.quarterStarted=false;
- S.qScores[S.q]={us:S.score.us,them:S.score.them};
- addEvent(S.q,S.clock,'qend','Quarter '+S.q+' ended',S.score.us+'–'+S.score.them);
- if(S.q>=4){S.complete=true;S.screen='report';save();render();toast('Full time. Report generated.');return;}
- S.q++;S.clock=0;save();render();toast('Quarter '+S.q+' ready. Press Start quarter.');
+  const ended=clockSeconds();
+  S.running=false;S.quarterStarted=false;S.clock=0;S.clockAt=0;setWakeLock(false);lastSaveAt=Date.now();
+  S.qScores[S.q]={us:S.score.us,them:S.score.them};
+  addEvent(S.q,ended,'qend','Quarter '+S.q+' ended',S.score.us+'–'+S.score.them);
+  if(S.q>=4){S.complete=true;S.screen='report';save();render();toast('Full time. Report generated.');return;}
+  S.q++;S.clock=0;S.clockAt=0;save();render();toast('Quarter '+S.q+' ready. Press Start quarter.');
 }
 function goalFor(teamSide,scorer){
- if(teamSide==='us'){S.score.us++;addEvent(S.q,S.clock,'goal',(scorer||'Team')+' Goal',scorer?scorer+' scored':'Team goal',{team:'us',scorer});}
- else{const o=team().opponent;S.score.them++;addEvent(S.q,S.clock,'goal',o+' Goal','',{team:'them',scorer:null});}
+ if(teamSide==='us'){S.score.us++;addEvent(S.q,clockSeconds(),'goal',(scorer||'Team')+' Goal',scorer?scorer+' scored':'Team goal',{team:'us',scorer});}
+ else{const o=team().opponent;S.score.them++;addEvent(S.q,clockSeconds(),'goal',o+' Goal','',{team:'them',scorer:null});}
  save();render();
 }
 function missFor(teamSide,scorer){
- if(teamSide==='us')addEvent(S.q,S.clock,'miss',(scorer||'Team')+' Miss',scorer?'Missed by '+scorer:'',{team:'us',scorer});
- else addEvent(S.q,S.clock,'miss',team().opponent+' Miss','',{team:'them',scorer:null});
+ if(teamSide==='us')addEvent(S.q,clockSeconds(),'miss',(scorer||'Team')+' Miss',scorer?'Missed by '+scorer:'',{team:'us',scorer});
+ else addEvent(S.q,clockSeconds(),'miss',team().opponent+' Miss','',{team:'them',scorer:null});
  save();render();
 }
 function correction(newUs,newThem,reason){
@@ -285,12 +309,12 @@ function correction(newUs,newThem,reason){
  const delta=Math.abs(newUs-S.score.us)+Math.abs(newThem-S.score.them);
  S.score.us=newUs;S.score.them=newThem;
  S.corrections.push({at:clockNow(),q:S.q,before,after,reason});
- addEvent(S.q,S.clock,'correct','Score corrected',before+' → '+after+' · '+reason,{delta});
+ addEvent(S.q,clockSeconds(),'correct','Score corrected',before+' → '+after+' · '+reason,{delta});
  save();render();toast('Correction logged to the audit trail.');
 }
 function simulate(){
  if(availPlayers().length<7){toast('Add at least seven available players first.');return;}
- S.events=[];S.eventSeq=0;S.corrections=[];S.qScores={};S.score={us:0,them:0};S.q=1;S.clock=0;S.running=false;S.quarterStarted=false;S.complete=false;
+ S.events=[];S.eventSeq=0;S.corrections=[];S.qScores={};S.score={us:0,them:0};S.q=1;S.clock=0;S.clockAt=0;S.running=false;S.quarterStarted=false;S.complete=false;
  if(!S.rotation)generateRotation();
  const usTimes={1:[22,150,272,410,552,664,778,860],2:[35,120,205,330,455,530,645,760,845],3:[40,110,190,275,360,450,545,640,735,830],4:[30,95,170,250,335,420,505,590,675,760,850]};
  const themTimes={1:[129,289,445,585,702,838],2:[70,180,300,420,560,690,820],3:[85,160,245,340,470,620,800],4:[60,140,220,310,390,480,570,660,745,815,880]};
@@ -417,10 +441,10 @@ V.live=()=>{
  <div class="grid-2"><div class="stack">
   <div class="board"><div class="board-top"><span class="board-q">QUARTER ${S.q} OF 4 ${S.complete?'· FULL TIME':''}</span><div class="row">
    <select id="durSel" data-change="duration" style="background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:7px;min-height:40px">${QUARTER_LENGTHS.map(d=>'<option value="'+d+'" '+(S.duration===d?'selected':'')+'>'+d+' min</option>').join('')}</select>
-   <button class="btn sm '+(S.running?'':'run')+'" data-act="qstart">${S.quarterStarted?(S.running?'Pause clock':'Resume clock'):'Start quarter'}</button>
+   <button class="btn sm '+(S.running?'':'run')+'" data-act="qstart">${!S.quarterStarted?'Start quarter':(S.running?'Pause clock':(clockSeconds()>=S.duration*60?'End quarter':'Resume clock'))}</button>
    <button class="btn sm" data-act="qend">${S.q>=4?'Full time':'End quarter'}</button></div></div>
    <div class="scoreline"><div class="team-blk"><em>${esc(t.name)}</em><small>You</small><div class="big-score">${S.score.us}</div></div><div class="dash">–</div><div class="team-blk"><em>${esc(t.opponent)}</em><small>Opponent</small><div class="big-score">${S.score.them}</div></div></div>
-   <div class="clockline"><span class="hint" style="color:#9dc3b2">Elapsed</span><span class="clock ${S.clock>=S.duration*60-60?'low':''}" id="clockText">${fmt(S.clock)}</span><span class="hint" style="color:#9dc3b2">/ ${fmt(S.duration*60)}</span></div>
+   <div class="clockline"><span class="hint" style="color:#9dc3b2">Elapsed</span><span class="clock ${clockSeconds()>=S.duration*60-60?'low':''}" id="clockText">${fmt(clockSeconds())}</span><span class="hint" style="color:#9dc3b2">/ ${fmt(S.duration*60)}</span><span class="hint" id="awakeState" style="color:#9dc3b2;margin-left:10px"></span></div>
   </div>
   <div class="act-grid">
    <button class="act us" data-act="goal" data-team="us">${esc(t.name)} goal <small>US</small></button>
@@ -510,7 +534,7 @@ document.addEventListener('click',e=>{
  if(a==='auth-submit'){authAction(document.getElementById('authGate').dataset.mode);return;}
 if(a==='create-account'){localStorage.removeItem('nmm_guest');GUEST=false;ME=null;S=null;setAuthMode('signup');showAuth();return;}
  if(a==='guest-start'){startGuest();toast('Guest mode — saved in this browser only.');return;}
- if(a==='logout'){if(GUEST){try{localStorage.removeItem('nmm_guest');}catch(e){}GUEST=false;ME=null;S=null;showAuth();return;}api('/logout','POST',{}).then(()=>{ME=null;S=null;showAuth();}).catch(e=>toast(e.message));return;}
+ if(a==='logout'){if(GUEST){try{localStorage.removeItem('nmm_guest');}catch(e){}GUEST=false;ME=null;S=null;showAuth();return;}api('/logout','POST',{}).then(()=>{try{localStorage.removeItem('nmm_auth_token');}catch(e){}ME=null;S=null;showAuth();}).catch(e=>toast(e.message));return;}
  if(a==='new-team-open'){openNewTeam();return;}
  if(a==='join-open'){openJoin();return;}
  if(a==='create-team'){const n=document.getElementById('ntName').value.trim();if(!n){toast('Team name required.');return;}api('/teams','POST',{name:n,competition:document.getElementById('ntComp').value.trim()}).then(m=>{ME=m;closeModal();loadTeam(m.active_team);toast('Team created.');}).catch(e=>toast(e.message));return;}
@@ -534,13 +558,13 @@ if(a==='create-account'){localStorage.removeItem('nmm_guest');GUEST=false;ME=nul
  if(a==='clear-slot'){e.stopPropagation();if(S.rotation){S.rotation['Q'+el.dataset.q][el.dataset.pos]=null;S.rotationEdited=true;touchRotation();save();render();toast('Slot cleared. Bench recalculated.');}return;}
  if(a==='ref-open'){openRef();return;}
  if(a==='ref-tab'){openRef(el.dataset.pos);return;}
- if(a==='qstart'){startQuarter();return;}
+ if(a==='qstart'){if(!S.quarterStarted){startQuarter();return;}if(!S.running&&clockSeconds()>=S.duration*60){endQuarter();return;}pauseQuarter();return;}
  if(a==='qend'){endQuarter();return;}
  if(a==='goal'){if(el.dataset.team==='them'){goalFor('them',null);}else{openScorer('us','goal');}return;}
  if(a==='miss'){if(el.dataset.team==='them'){missFor('them',null);}else{openScorer('us','miss');}return;}
  if(a==='pick'){const scorer=el.dataset.id?pname(el.dataset.id):null,side=el.dataset.side,kind=el.dataset.kind;closeModal();kind==='goal'?goalFor(side,scorer):missFor(side,scorer);return;}
  if(a==='sub-open'){openSub();return;}
- if(a==='save-sub'){const off=document.getElementById('subOff').value,on=document.getElementById('subOn').value,pos=document.getElementById('subPos').value;if(off===on){toast('Off and on must be different players.');return;}if(S.rotation)S.rotation['Q'+S.q][pos]=on;S.rotationEdited=true;touchRotation();addEvent(S.q,S.clock,'sub',pname(off)+' off · '+pname(on)+' on',pos,{pos});save();closeModal();render();toast('Substitution logged.');return;}
+ if(a==='save-sub'){const off=document.getElementById('subOff').value,on=document.getElementById('subOn').value,pos=document.getElementById('subPos').value;if(off===on){toast('Off and on must be different players.');return;}if(S.rotation)S.rotation['Q'+S.q][pos]=on;S.rotationEdited=true;touchRotation();addEvent(S.q,clockSeconds(),'sub',pname(off)+' off · '+pname(on)+' on',pos,{pos});save();closeModal();render();toast('Substitution logged.');return;}
  if(a==='correct-open'){openCorrect();return;}
  if(a==='save-correct'){const nu=parseInt(document.getElementById('corU').value,10),nt=parseInt(document.getElementById('corT').value,10),reason=document.getElementById('corR').value.trim();if(isNaN(nu)||isNaN(nt)||nu<0||nt<0){toast('Enter valid scores.');return;}if(!reason){toast('A reason is required.');return;}closeModal();correction(nu,nt,reason);return;}
  if(a==='add-player'){openAddPlayer();return;}
@@ -572,7 +596,7 @@ function openSub(){
  const offDefault=(S.rotation&&S.rotation['Q'+S.q]['WD'])||avail[0].id;
  const onDefault=(avail.find(p=>p.id!==offDefault)||avail[0]).id;
  const opts=sel=>avail.map(p=>'<option value="'+p.id+'" '+(p.id===sel?'selected':'')+'>'+esc(p.name)+'</option>').join('');
- openModal('<h2>Substitution</h2><p class="sub">Q'+S.q+' · '+fmt(S.clock)+'. Creates a timeline entry and updates the position plan.</p>'+
+ openModal('<h2>Substitution</h2><p class="sub">Q'+S.q+' · '+fmt(clockSeconds())+'. Creates a timeline entry and updates the position plan.</p>'+
   '<label class="field"><span>Player off</span><select id="subOff">'+opts(offDefault)+'</select></label>'+
   '<label class="field"><span>Player on</span><select id="subOn">'+opts(onDefault)+'</select></label>'+
   '<label class="field"><span>Position</span><select id="subPos">'+POS.map(p=>'<option value="'+p+'" '+(p==='WD'?'selected':'')+'>'+p+'</option>').join('')+'</select></label>'+
@@ -609,12 +633,56 @@ document.addEventListener('dragstart',e=>{const p=e.target.closest('[data-drag]'
 document.addEventListener('dragover',e=>{if(e.target.closest('[data-drop]'))e.preventDefault();});
 document.addEventListener('drop',e=>{const s=e.target.closest('[data-drop]');if(s){e.preventDefault();const id=e.dataTransfer.getData('text/plain')||S.selected;if(id)placePlayer(Number(s.dataset.q),s.dataset.pos,id);}});
 
+/* Wall-clock clock: elapsed seconds come from Date.now(), so a throttled,
+     hidden or frozen tab loses no time. 250ms is only for smooth display. */
+function updateClockUI(){
+  const el=document.getElementById('clockText');if(el)el.textContent=fmt(clockSeconds());
+  if(S&&S.quarterStarted&&!S.running&&clockSeconds()>=S.duration*60){
+    const btn=document.querySelector('[data-act="qstart"]');if(btn)btn.textContent='End quarter';
+  }
+  const aw=document.getElementById('awakeState');
+  if(aw)aw.textContent=(wakeLock&&!wakeLock.released)?'Screen awake':'';
+}
+let wakeLock=null;
+async function setWakeLock(on){
+  if(!('wakeLock' in navigator))return;
+  try{
+    if(on&&document.visibilityState==='visible'){
+      if(!wakeLock)wakeLock=await navigator.wakeLock.request('screen');
+    }else if(wakeLock){
+      await wakeLock.release();wakeLock=null;
+    }
+    updateClockUI();
+  }catch(e){wakeLock=null;updateClockUI();}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!S)return;
+  if(document.visibilityState==='visible'){
+    updateClockUI();
+    if(S.running)setWakeLock(true);
+  }else if(wakeLock){
+    wakeLock.release().catch(()=>{});wakeLock=null;
+  }
+});
+window.addEventListener('pageshow',()=>{
+  if(!S)return;
+  updateClockUI();
+  if(S.running)setWakeLock(true);
+});
+let lastSaveAt=Date.now();
 setInterval(()=>{
- if(!S||!S.running)return;
- S.clock++;
- const el=document.getElementById('clockText');if(el)el.textContent=fmt(S.clock);
- if(S.clock%(S.duration*60)===0){S.running=false;}
- if(S.clock%5===0)save();
-},1000);
+  if(!S||!S.running)return;
+  const next=clockSeconds();
+  const el=document.getElementById('clockText');
+  if(el&&el.textContent!==fmt(next))el.textContent=fmt(next);
+  if(next>=S.duration*60){
+    S.running=false;S.clock=S.duration*60;S.clockAt=0;lastSaveAt=Date.now();
+    if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null;}
+    save();updateClockUI();
+    toast('Quarter time. End the quarter to lock it.');
+    return;
+  }
+  if(Date.now()-lastSaveAt>5000)save();
+},250);
 
 boot();

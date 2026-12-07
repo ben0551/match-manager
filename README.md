@@ -37,6 +37,13 @@ first. Guest data is not shared with an account and is never uploaded.
 5. **Match Report** — summary, quarter scores, top scorers, misses, position summary and
    substitutions, derived from the timeline.
 
+## The clock
+
+The match clock measures wall-clock time, not timer ticks: it keeps running when the tab is in
+the background or the screen is off, and it catches up immediately when you return. Pausing stops
+it without losing time. On browsers that support the Screen Wake Lock API (current Chrome,
+Edge, Safari), the screen stays awake while a quarter is running; otherwise the device decides.
+
 ## Run it
 
 Just open `index.html` in a browser, or deploy the repo to any static hosting (GitHub Pages,
