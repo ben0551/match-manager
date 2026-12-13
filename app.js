@@ -12,13 +12,13 @@ const SCREENS=[
  {id:'report',n:'07',label:'Match Report'}
 ];
 const REF={
- GS:{areas:'Attacking third · Goal circle',marks:'GK',role:'Shoot goals. Hold space in the circle. Rebound.'},
- GA:{areas:'Centre third · Attacking third · Goal circle',marks:'WD',role:'Feed shooters. Shoot goals. Create space.'},
- WA:{areas:'Centre third · Attacking third',marks:'C',role:'Link midcourt to attack. Feed the circle.'},
- C:{areas:'All three thirds · Not goal circles',marks:'C',role:'Control the centre. Distribute. Cover both ends.'},
- WD:{areas:'Centre third · Defensive third',marks:'GA',role:'Contest centre passes. Defend the attack.'},
- GD:{areas:'Defensive third · Goal circle',marks:'GS',role:'Contest shots. Take rebounds. Protect the circle.'},
- GK:{areas:'Defensive third · Goal circle',marks:'GS',role:'Contest shots. Take rebounds. Protect the circle.'}
+ GS:{areas:'Attacking third · Attacking goal circle',marks:'GK',role:'Score with GA. Hold space in the circle and contest rebounds.'},
+ GA:{areas:'Centre third · Attacking third · Attacking goal circle',marks:'GD',role:'Feed GS and shoot. Create scoring opportunities.'},
+ WA:{areas:'Centre third · Attacking third',marks:'WD',role:'Receive centre passes and feed the circle shooters.'},
+ C:{areas:'All three thirds · Not goal circles',marks:'C',role:'Take centre passes. Link defence and attack.'},
+ WD:{areas:'Centre third · Defensive third',marks:'WA',role:'Defend WA, stop feeds to the circle and seek interceptions.'},
+ GD:{areas:'Centre third · Defensive third · Defensive goal circle',marks:'GA',role:'Defend GA, contest shots, take rebounds and link defence to attack.'},
+ GK:{areas:'Defensive third · Defensive goal circle',marks:'GS',role:'Defend GS, prevent goals and take rebounds.'}
 };
 const SPORTS=['netball','basketball','football','rugby-league','rugby-union','cricket','tennis','pickleball','paddle'];
 const SPORT_LABEL={netball:'Netball',basketball:'Basketball',football:'AFL football',rugby_league:'Rugby league',rugby_union:'Rugby union',cricket:'Cricket',tennis:'Tennis',pickleball:'Pickleball',paddle:'Paddle'};
@@ -77,7 +77,7 @@ function prepareClock(){
   }
 }
 
-const API='https://training.efen.com.au/match-manager-api';
+const API='https://efen.com.au/match-manager-api/api';
 let S=null, ME=null, REV=0, saveTimer=null, GUEST=false;
 function authToken(){try{return localStorage.getItem('nmm_auth_token')||'';}catch(e){return '';}}
 const STATE_KEYS=['players','duties','dutyHistory','autoDuty','rotation','rotationSavedAt','rotationEdited','filter','match','duration','q','clock','clockAt','running','quarterStarted','score','qScores','events','eventSeq','corrections','complete'];
